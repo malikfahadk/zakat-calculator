@@ -1090,11 +1090,80 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
       otherAssets: _parseAmount(_otherAssetsController),
       liabilities: _parseAmount(_liabilitiesController),
     );
+    // Zakat is only due when the amount reaches the nisab AND one
+    // Hijri year is complete. Otherwise stay on the Assets screen
+    // and show a red popup in simple English.
+    final problems = <String>[
+      if (result.netZakatableAmount < result.nisabAmount)
+        'Your amount is less than the nisab.',
+      if (!_oneHijriYear) '1 Hijri year is not complete yet.',
+    ];
+    if (problems.isNotEmpty) {
+      _showZakatNotDuePopup(result, problems);
+      return;
+    }
     setState(() {
       _message = null;
       _step = 2;
       _calculationResult = result;
     });
+  }
+
+  void _showZakatNotDuePopup(
+    ZakatCalculationResult result,
+    List<String> problems,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFFC62828),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        icon: const Icon(
+          Icons.warning_amber_rounded,
+          color: Colors.white,
+          size: 44,
+        ),
+        title: const Text(
+          'Zakat is not due',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final problem in problems)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  problem,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              'Your amount: ${_formatAmount(result.netZakatableAmount)}\n'
+              'Nisab: ${_formatAmount(result.nisabAmount)}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFFC62828),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _reset() {
