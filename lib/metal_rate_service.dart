@@ -176,8 +176,10 @@ class MetalRateService {
   Future<MetalRates?> loadCachedRates() async {
     try {
       final file = _cacheFile;
-      if (!await file.exists()) return null;
-      final raw = await file.readAsString();
+      // Sync IO on a tiny file: async file IO never completes inside
+      // widget tests' fake-async zone and leaves the spinner running.
+      if (!file.existsSync()) return null;
+      final raw = file.readAsStringSync();
       return MetalRates.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
@@ -186,7 +188,7 @@ class MetalRateService {
 
   Future<void> saveRates(MetalRates rates) async {
     try {
-      await _cacheFile.writeAsString(jsonEncode(rates.toJson()));
+      _cacheFile.writeAsStringSync(jsonEncode(rates.toJson()));
     } catch (_) {
       // Caching is best-effort; a failure must not break the app.
     }
