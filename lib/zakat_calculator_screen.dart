@@ -130,7 +130,16 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // Phone back button: go to the previous step instead of closing
+    // the app. Only on the first step does back exit the app.
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _step > 0) {
+          setState(() => _step -= 1);
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
         actions: [
@@ -211,6 +220,7 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

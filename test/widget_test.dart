@@ -72,6 +72,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Assets'), findsOneWidget);
     expect(find.text('Review'), findsNothing);
+
+    // Phone back button goes to the previous step, not out of the app.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Nisab'), findsOneWidget);
+    expect(find.text('Assets'), findsNothing);
   });
 
   testWidgets('requires nisab and date before continuing', (
