@@ -10,17 +10,19 @@
 ///                  (open.er-api.com). Usually a few percent below
 ///                  the local sarafa rate, so it is only a backup.
 /// Offline        : the last successfully fetched rate is cached in
-///                  SharedPreferences and reused; manual editing in
-///                  the UI always remains possible.
+///                  a small file in the app cache folder and reused;
+///                  manual editing in the UI always remains possible.
+///                  (No native plugin, so the release APK build
+///                  stays plugin-free.)
 ///
 /// Credit: show "Rate: SarafaRate" (https://sarafarate.com/) where
 /// the rate appears, as required by the source's terms.
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 const double tolaGrams = 11.664;
 const double troyOunceGrams = 31.1034768;
@@ -133,7 +135,8 @@ MetalRates parseInternationalRate({
 class MetalRateService {
   const MetalRateService();
 
-  static const _cacheKey = 'zakatAutoRates';
+  static File get _cacheFile =>
+      File('${Directory.systemTemp.path}/zakat_auto_rates.json');
 
   /// Fetch today's rates. Throws if both sources are unreachable.
   Future<MetalRates> fetchRates() async {
@@ -172,9 +175,9 @@ class MetalRateService {
   /// Last successfully fetched rates, or null if none saved yet.
   Future<MetalRates?> loadCachedRates() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_cacheKey);
-      if (raw == null) return null;
+      final file = _cacheFile;
+      if (!await file.exists()) return null;
+      final raw = await file.readAsString();
       return MetalRates.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
@@ -183,8 +186,7 @@ class MetalRateService {
 
   Future<void> saveRates(MetalRates rates) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheKey, jsonEncode(rates.toJson()));
+      await _cacheFile.writeAsString(jsonEncode(rates.toJson()));
     } catch (_) {
       // Caching is best-effort; a failure must not break the app.
     }

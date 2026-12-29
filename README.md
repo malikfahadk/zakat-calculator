@@ -3,15 +3,17 @@
 This app provides a Flutter Zakat workflow with:
 
 - Three screens: Nisab, Assets, and Review
+- Soft 3D icon-first interface: raised cards, big icon tiles,
+  minimal text, large touch targets
 - Silver-based and Gold-based visual standard selector
 - Auto gold/silver rate: today's Pakistan sarafa rate is fetched on
   app open (SarafaRate JSON, free, no API key; gold = Karachi bazaar
   board rate, silver = association rate) and the nisab amount,
   valuation date, source, and 2.5% Zakat rate are auto-filled.
   Fallbacks: international spot converted to PKR, then the last
-  saved rate (SharedPreferences). Manual editing always works.
+  saved rate (cache file). Manual editing always works.
 - PKR asset and liability fields with two-decimal input validation
-- Hijri-year checkbox state
+- Hijri-year switch
 - Review edit links, back navigation, finish acknowledgement, and reset
 - Pure Dart calculation service for net zakatable wealth and Zakat due
 - Shared emerald/ivory theme and reusable layout widgets
