@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_theme.dart';
 import 'app_widgets.dart';
+import 'metal_rate_service.dart';
 import 'zakat_calculation_service.dart';
 import 'zakat_calculator.dart';
 
@@ -15,6 +16,7 @@ class ZakatCalculatorScreen extends StatefulWidget {
 
 class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
   static const _calculationService = ZakatCalculationService();
+  static const _metalRateService = MetalRateService();
 
   final _nisabFormKey = GlobalKey<FormState>();
   final _assetsFormKey = GlobalKey<FormState>();
@@ -32,6 +34,88 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
   DateTime? _valuationDate;
   String? _message;
   ZakatCalculationResult? _calculationResult;
+
+  // Auto gold/silver rate state. The nisab field is auto-filled from
+  // today's rate; _autoNisabText remembers what the app filled in so
+  // a manual edit by the user is never overwritten in the background.
+  MetalRates? _rates;
+  bool _ratesLoading = false;
+  String? _ratesError;
+  String? _autoNisabText;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRates());
+  }
+
+  Future<void> _loadRates({bool force = false}) async {
+    setState(() {
+      _ratesLoading = true;
+      _ratesError = null;
+    });
+    if (_rates == null) {
+      final cached = await _metalRateService.loadCachedRates();
+      if (!mounted) return;
+      if (cached != null) {
+        _applyRates(cached, force: force);
+      }
+    }
+    try {
+      final rates = await _metalRateService.fetchRates();
+      if (!mounted) return;
+      _applyRates(rates, force: force);
+      await _metalRateService.saveRates(rates);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _ratesError = _rates == null
+            ? 'Auto rate load nahi ho saka (internet check karein). '
+                  'Nisab khud bhi enter kar sakte hain.'
+            : 'Fresh rate load nahi ho saka; last saved rate use ho raha hai.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _ratesLoading = false);
+      }
+    }
+  }
+
+  void _applyRates(MetalRates rates, {bool force = false}) {
+    final nisabText = rates
+        .nisab(silverBased: _silverBased)
+        .round()
+        .toString();
+    final userEditedNisab =
+        _nisabController.text.isNotEmpty &&
+        _nisabController.text != _autoNisabText;
+    setState(() {
+      _rates = rates;
+      if (force || !userEditedNisab) {
+        _nisabController.text = nisabText;
+        _autoNisabText = nisabText;
+      }
+      if (_zakatRateController.text.isEmpty) {
+        _zakatRateController.text = '2.5';
+      }
+      if (_sourceController.text.isEmpty ||
+          _sourceController.text.startsWith('Rate: SarafaRate') ||
+          _sourceController.text.startsWith('International spot')) {
+        _sourceController.text = rates.source;
+      }
+      if (_valuationDate == null) {
+        final today = DateTime.now();
+        final rateDay = DateTime(
+          rates.rateDate.year,
+          rates.rateDate.month,
+          rates.rateDate.day,
+        );
+        _valuationDate = rateDay.isAfter(today)
+            ? DateTime(today.year, today.month, today.day)
+            : rateDay;
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -114,8 +198,11 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
           const StepTitle(
             icon: AppIcons.nisab,
             title: 'Nisab',
-            description: 'Choose a standard, enter the verified PKR amount, and set its valuation date.',
+            description:
+                "Choose a standard — today's nisab is fetched automatically from the gold/silver rate. You can still edit it.",
           ),
+          const SizedBox(height: 16),
+          _buildAutoRateCard(),
           const SizedBox(height: 20),
           SegmentedButton<bool>(
             key: const Key('standardSelector'),
@@ -126,6 +213,15 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
             selected: {_silverBased},
             onSelectionChanged: (selection) {
               setState(() => _silverBased = selection.first);
+              final rates = _rates;
+              if (rates != null) {
+                final nisabText = rates
+                    .nisab(silverBased: _silverBased)
+                    .round()
+                    .toString();
+                _nisabController.text = nisabText;
+                _autoNisabText = nisabText;
+              }
             },
           ),
           const SizedBox(height: 18),
@@ -180,6 +276,77 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildAutoRateCard() {
+    final rates = _rates;
+    final String body;
+    if (_ratesLoading && rates == null) {
+      body = "Loading today's gold/silver rate…";
+    } else if (rates != null) {
+      body =
+          'Gold ${_formatRupees(rates.goldPerGram)}/g • '
+          'Silver ${_formatRupees(rates.silverPerGram)}/g\n'
+          '${_silverBased ? 'Silver nisab = 612.36 g × silver rate' : 'Gold nisab = 87.48 g × gold rate'}'
+          ' = ${_formatRupees(rates.nisab(silverBased: _silverBased))}\n'
+          '${rates.source}${rates.isFromCache ? ' (last saved rate)' : ''}';
+    } else {
+      body = _ratesError ?? "Today's rate will load automatically.";
+    }
+    return Card(
+      key: const Key('autoRateCard'),
+      color: AppColors.ivory,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.cloud_done_outlined, color: AppColors.gold),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Auto gold/silver rate',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(body),
+                  if (_ratesError != null && rates != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      _ratesError!,
+                      style: const TextStyle(color: AppColors.helper),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            IconButton(
+              key: const Key('refreshRateButton'),
+              tooltip: "Refresh today's rate",
+              onPressed: _ratesLoading
+                  ? null
+                  : () => _loadRates(force: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatRupees(double amount) {
+    final digits = amount.round().toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(digits[i]);
+    }
+    return 'Rs $buffer';
   }
 
   Widget _buildAssetsStep() {
@@ -637,7 +804,14 @@ class _ZakatCalculatorScreenState extends State<ZakatCalculatorScreen> {
       _valuationDate = null;
       _message = null;
       _calculationResult = null;
+      _autoNisabText = null;
     });
+    final rates = _rates;
+    if (rates != null) {
+      _applyRates(rates, force: true);
+    } else {
+      _loadRates(force: true);
+    }
   }
 
   String _display(TextEditingController controller) {

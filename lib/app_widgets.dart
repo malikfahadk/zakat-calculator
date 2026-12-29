@@ -15,10 +15,10 @@ class AppHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.wifi_off, size: 18),
+            const Icon(Icons.cloud_done_outlined, size: 18),
             const SizedBox(width: 6),
             Text(
-              'OFFLINE',
+              'AUTO RATE',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: AppColors.gold,
                 fontWeight: FontWeight.bold,

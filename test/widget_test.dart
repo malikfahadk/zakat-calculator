@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zakat_calculator/main.dart';
 
 void main() {
-  testWidgets('completes the three-step offline workflow', (
+  testWidgets('completes the three-step workflow', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 1200));
@@ -12,7 +12,7 @@ void main() {
     await tester.pumpWidget(const ZakatCalculatorApp());
 
     expect(find.text('Nisab'), findsOneWidget);
-    expect(find.text('OFFLINE'), findsOneWidget);
+    expect(find.text('AUTO RATE'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('nisabField')), '1234.50');
     await tester.enterText(find.byKey(const Key('zakatRateField')), '2.5');
